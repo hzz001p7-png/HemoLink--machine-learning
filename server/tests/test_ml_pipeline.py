@@ -1,6 +1,7 @@
 """Testes do pipeline de Machine Learning, inferência, ausência de leakage e contratos FastAPI."""
 
 import json
+import main as main_module
 
 import pytest
 from fastapi import HTTPException
@@ -48,13 +49,12 @@ def test_model_artifact_and_metrics_exist_and_beat_heuristic():
     assert ml_cal["roc_auc"] > heur["roc_auc"] + 0.12
     assert ml_cal["ndcg_at_5"] > heur["ndcg_at_5"] + 0.15
     assert ml_cal["brier_score"] < heur["brier_score"]
-    # Garante realismo (não é uma fórmula trivial de 100%)
     assert 0.72 <= ml_cal["roc_auc"] <= 0.95
 
 
 def test_predictor_enforces_safety_and_returns_ranked_scores():
     donors = generate_demo_donors()
-    # Injeta propositalmente um doador incompatível (A+) muito próximo para pedido O-
+
     donors_with_invalid = [
         {
             "codigo": "D-INCOMPAT",
@@ -68,6 +68,7 @@ def test_predictor_enforces_safety_and_returns_ranked_scores():
         },
         *donors,
     ]
+
     req = {
         "tipo_sanguineo": "O-",
         "componente": "Concentrado de hemácias",
@@ -81,6 +82,7 @@ def test_predictor_enforces_safety_and_returns_ranked_scores():
 
     res = matcher_service.rank_donors(req, donors_with_invalid, top_k=5)
     cands = res["candidatos"]
+
     assert len(cands) > 0
     assert all(c["codigo"] != "D-INCOMPAT" for c in cands)
     assert all(
@@ -88,7 +90,6 @@ def test_predictor_enforces_safety_and_returns_ranked_scores():
         for c in cands
     )
 
-    # Verifica ordenação decrescente de probabilidade calibrada
     probs = [c["probabilidadeCalibrada"] for c in cands]
     assert probs == sorted(probs, reverse=True)
     assert all(1 <= c["compatibilidade"] <= 99 for c in cands)
@@ -96,8 +97,9 @@ def test_predictor_enforces_safety_and_returns_ranked_scores():
     assert all(len(c["explicacaoShap"]) >= 1 for c in cands)
 
 
-def test_fastapi_routes_and_frontend_contracts():
+def test_fastapi_routes_and_frontend_contracts(monkeypatch):
     registered_paths = {route.path for route in app.routes}
+
     for expected in (
         "/health",
         "/itens",
@@ -116,14 +118,15 @@ def test_fastapi_routes_and_frontend_contracts():
     assert health["status"] == "ok"
     assert health["modelo_ml"] == "LightGBM Calibrado"
 
-    # Fila de Revisão Clínica (RevisaoClinicaPage.jsx)
+    # Fila de Revisão Clínica
     fila = listar_fila_revisao()["itens"]
     assert len(fila) >= 1
 
-    # Detalhe de pedido com candidatos sugeridos pela IA
+    # Detalhe do pedido com candidatos sugeridos pela IA
     first_id = fila[0]["id"]
     detalhe = obter_pedido_revisao(first_id)
     assert "candidatos" in detalhe and len(detalhe["candidatos"]) >= 1
+
     first_cand = detalhe["candidatos"][0]
     for field in (
         "codigo",
@@ -136,7 +139,7 @@ def test_fastapi_routes_and_frontend_contracts():
     ):
         assert field in first_cand
 
-    # Endpoint direto de ML (/api/ml/ranquear)
+    # Endpoint direto de ML
     ranked = ranquear_doadores(
         RankRequest(
             tipo_sanguineo="A+",
@@ -149,15 +152,40 @@ def test_fastapi_routes_and_frontend_contracts():
             top_k=5,
         )
     )
+
     assert ranked["totalElegiveis"] >= 1
     assert len(ranked["candidatos"]) >= 1
 
     # Validação de tipo sanguíneo inválido
     with pytest.raises(HTTPException) as exc_info:
         ranquear_doadores(RankRequest(tipo_sanguineo="XYZ"))
+
     assert exc_info.value.status_code == 422
 
-    # Fluxo Nova Solicitação -> Aprovação Clínica (feedback loop)
+    # Simulação do Supabase para o teste não depender de banco externo
+    class FakeResponse:
+        data = [{
+            "id": "teste-automatizado-001",
+            "numero": 99999,
+            "criado_em": "2026-11-29T12:00:00+00:00",
+        }]
+
+    class FakeTable:
+        def insert(self, dados):
+            self.dados = dados
+            return self
+
+        def execute(self):
+            return FakeResponse()
+
+    class FakeSupabase:
+        def table(self, nome):
+            assert nome == "solicitacoes"
+            return FakeTable()
+
+    monkeypatch.setattr(main_module, "supabase", FakeSupabase())
+
+    # Fluxo Nova Solicitação -> Aprovação Clínica
     created = criar_solicitacao(
         CreateSolicitacaoInput(
             tipo="O+",
@@ -170,13 +198,16 @@ def test_fastapi_routes_and_frontend_contracts():
             observacoes="Teste automatizado",
         )
     )
+
     assert created["tipoSanguineo"] == "O+"
     assert created["urgencia"] == "emergencia"
     assert len(created["candidatos"]) >= 1
 
+    # Confere se a solicitação aparece na listagem
     sols = listar_solicitacoes(urgencia="emergencia", ordem="urgentes")
     assert any(item["id"] == created["id"] for item in sols["itens"])
 
+    # Aprova a solicitação
     approved = aprovar_pedido(
         created["id"],
         AprovarPedidoInput(
@@ -188,4 +219,5 @@ def test_fastapi_routes_and_frontend_contracts():
             },
         ),
     )
+
     assert approved["status"] == "aprovado"

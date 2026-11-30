@@ -1,0 +1,61 @@
+name: CI - Gota Certa
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  frontend:
+    name: Frontend - Lint e Build
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: solicitacoes
+
+    steps:
+      - name: Checkout do repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: solicitacoes/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Executar ESLint
+        run: npm run lint
+
+      - name: Gerar build
+        run: npm run build
+
+  backend-tests:
+    name: Backend - Testes e Cobertura
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout do repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: server/requirements.txt
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r server/requirements.txt
+
+      - name: Executar testes e cobertura
+        working-directory: server
+        run: |
+          python -m pytest -v --cov=main --cov=ml.compatibility --cov=ml.data_generator --cov=ml.features --cov=ml.geo --cov=ml.predictor --cov-report=term-missing --cov-fail-under=70

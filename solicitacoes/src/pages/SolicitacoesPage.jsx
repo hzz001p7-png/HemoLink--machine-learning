@@ -8,31 +8,10 @@ import {
 
 /* ============================================================
    1. CONTRATO DE DADOS
-   Quando o banco estiver pronto, a API só precisa devolver
-   este formato. O front não muda.
-
-   GET /api/solicitacoes?urgencia=todos|emergencia|urgente|normal&ordem=urgentes|recentes
-   -> { itens: Solicitacao[], resumo: Resumo }
-
-   Solicitacao {
-     id: string,                // "2041"
-     tipoSanguineo: string,     // "O-"
-     hospital: string,          // "Hospital Santa Clara"
-     componente: string,        // "Concentrado de hemácias"
-     bolsasRecebidas: number,
-     bolsasTotal: number,
-     urgencia: "emergencia" | "urgente" | "normal",
-     etapaAtual: number,        // 2
-     etapaTotal: number,        // 5
-     etapaNome: string,         // "Candidatos prontos"
-   }
-
-   Resumo { pedidosAbertos: number, aguardandoRevisao: number }
-
    ============================================================ */
 
-const API_URL = ""; // ex.: "https://seu-backend.com/api"
-const USE_MOCK = true; // coloque false quando a API estiver pronta, pelo amor de Deus
+const API_URL = "";
+const USE_MOCK = true;
 
 const MOCK = {
   itens: [
@@ -50,29 +29,71 @@ const MOCK = {
    ============================================================ */
 
 function useSolicitacoes({ urgencia, ordem }) {
-  const [state, setState] = useState({ data: null, loading: true, error: null });
+  const [state, setState] = useState({
+    data: null,
+    loading: true,
+    error: null,
+  });
 
   useEffect(() => {
     let cancelado = false;
-    setState((s) => ({ ...s, loading: true, error: null }));
 
     async function carregar() {
       try {
+        if (cancelado) return;
+
+        setState((s) => ({
+          ...s,
+          loading: true,
+          error: null,
+        }));
+
         if (USE_MOCK) {
-          await new Promise((r) => setTimeout(r, 400));
-          if (!cancelado) setState({ data: MOCK, loading: false, error: null });
+          await new Promise((resolve) => setTimeout(resolve, 400));
+
+          if (!cancelado) {
+            setState({
+              data: MOCK,
+              loading: false,
+              error: null,
+            });
+          }
+
           return;
         }
+
         const qs = new URLSearchParams({ urgencia, ordem }).toString();
         const res = await fetch(`${API_URL}/solicitacoes?${qs}`);
-        if (!res.ok) throw new Error("Falha ao carregar solicitações");
+
+        if (!res.ok) {
+          throw new Error("Falha ao carregar solicitações");
+        }
+
         const json = await res.json();
-        if (!cancelado) setState({ data: json, loading: false, error: null });
+
+        if (!cancelado) {
+          setState({
+            data: json,
+            loading: false,
+            error: null,
+          });
+        }
       } catch (e) {
-        if (!cancelado) setState({ data: null, loading: false, error: e.message });
+        if (!cancelado) {
+          setState({
+            data: null,
+            loading: false,
+            error: e.message,
+          });
+        }
       }
     }
-    carregar();
+
+    // Adia a execução para evitar atualização síncrona no efeito.
+    Promise.resolve().then(() => {
+      if (!cancelado) carregar();
+    });
+
     return () => {
       cancelado = true;
     };
@@ -82,13 +103,31 @@ function useSolicitacoes({ urgencia, ordem }) {
 }
 
 /* ============================================================
-   3. CONFIG VISUAL
+   3. CONFIGURAÇÃO VISUAL
    ============================================================ */
 
 const URGENCIA = {
-  emergencia: { label: "Emergência", badge: "bg-[#B3122B] text-white", bar: "bg-[#C8102E]", row: "bg-[#FDECEE]", cta: "primary" },
-  urgente: { label: "Urgente", badge: "bg-[#FDF1D8] text-[#8A5A00] border border-[#F0D9A8]", bar: "bg-[#C8102E]", row: "bg-white", cta: "primary" },
-  normal: { label: "Normal", badge: "bg-[#ECECEE] text-[#55555C]", bar: "bg-[#C8102E]", row: "bg-white", cta: "outline" },
+  emergencia: {
+    label: "Emergência",
+    badge: "bg-[#B3122B] text-white",
+    bar: "bg-[#C8102E]",
+    row: "bg-[#FDECEE]",
+    cta: "primary",
+  },
+  urgente: {
+    label: "Urgente",
+    badge: "bg-[#FDF1D8] text-[#8A5A00] border border-[#F0D9A8]",
+    bar: "bg-[#C8102E]",
+    row: "bg-white",
+    cta: "primary",
+  },
+  normal: {
+    label: "Normal",
+    badge: "bg-[#ECECEE] text-[#55555C]",
+    bar: "bg-[#C8102E]",
+    row: "bg-white",
+    cta: "outline",
+  },
 };
 
 const FILTROS = [
@@ -103,52 +142,92 @@ const ORDENS = [
   { value: "recentes", label: "Mais recentes" },
 ];
 
-
 function acaoDoPedido(s) {
-  if (s.etapaAtual >= s.etapaTotal) return { label: "Ver resumo", kind: "ghost" };
-  if (s.etapaNome.toLowerCase().includes("candidatos") || s.etapaNome.toLowerCase().includes("revisão"))
+  if (s.etapaAtual >= s.etapaTotal) {
+    return { label: "Ver resumo", kind: "ghost" };
+  }
+
+  if (
+    s.etapaNome.toLowerCase().includes("candidatos") ||
+    s.etapaNome.toLowerCase().includes("revisão")
+  ) {
     return { label: "Ver candidatos", kind: "primary" };
+  }
+
   return { label: "Abrir", kind: "outline" };
 }
 
 /* ============================================================
-   4.  BASE
+   4. COMPONENTES BASE
    ============================================================ */
 
 function Skeleton({ className = "" }) {
-  return <div className={`animate-pulse rounded-md bg-black/10 ${className}`} />;
+  return (
+    <div className={`animate-pulse rounded-md bg-black/10 ${className}`} />
+  );
 }
 
-/** Barra segmentada de andamento (etapas) */
 function StepBar({ atual, total, concluido = false, onDark = false }) {
-  const cor = concluido ? "bg-[#2E8B4A]" : onDark ? "bg-white" : "bg-[#C8102E]";
+  const cor = concluido
+    ? "bg-[#2E8B4A]"
+    : onDark
+      ? "bg-white"
+      : "bg-[#C8102E]";
+
   const vazio = onDark ? "bg-white/30" : "bg-[#D9D9DD]";
+
   return (
-    <div className="flex gap-1.5" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={atual}>
+    <div
+      className="flex gap-1.5"
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={total}
+      aria-valuenow={atual}
+    >
       {Array.from({ length: total }).map((_, i) => (
-        <span key={i} className={`h-[3px] flex-1 rounded-full ${i < atual ? cor : vazio}`} />
+        <span
+          key={i}
+          className={`h-[3px] flex-1 rounded-full ${i < atual ? cor : vazio}`}
+        />
       ))}
     </div>
   );
 }
 
-/** Barra contínua de bolsas */
 function BagBar({ recebidas, total, onDark = false }) {
   const pct = total > 0 ? Math.min(100, (recebidas / total) * 100) : 0;
+
   return (
-    <div className={`h-[3px] w-full rounded-full ${onDark ? "bg-white/30" : "bg-[#D9D9DD]"}`}>
-      <div className={`h-full rounded-full ${onDark ? "bg-white" : "bg-[#C8102E]"}`} style={{ width: `${pct}%` }} />
+    <div
+      className={`h-[3px] w-full rounded-full ${
+        onDark ? "bg-white/30" : "bg-[#D9D9DD]"
+      }`}
+    >
+      <div
+        className={`h-full rounded-full ${
+          onDark ? "bg-white" : "bg-[#C8102E]"
+        }`}
+        style={{ width: `${pct}%` }}
+      />
     </div>
   );
 }
 
-function Button({ kind = "primary", children, className = "", ...props }) {
+function Button({
+  kind = "primary",
+  children,
+  className = "",
+  ...props
+}) {
   const styles = {
     primary: "bg-[#C8102E] text-white hover:bg-[#A80D26]",
-    outline: "border border-[#C8102E] text-[#C8102E] bg-white hover:bg-[#FDECEE]",
-    ghost: "border border-[#D9D9DD] text-[#2B2B30] bg-white hover:bg-[#F4F4F6]",
+    outline:
+      "border border-[#C8102E] text-[#C8102E] bg-white hover:bg-[#FDECEE]",
+    ghost:
+      "border border-[#D9D9DD] text-[#2B2B30] bg-white hover:bg-[#F4F4F6]",
     onDark: "bg-white text-[#2B2B30] hover:bg-[#F4F4F6]",
   };
+
   return (
     <button
       className={`inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-[13px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E] focus-visible:ring-offset-2 ${styles[kind]} ${className}`}
@@ -160,11 +239,16 @@ function Button({ kind = "primary", children, className = "", ...props }) {
 }
 
 /* ============================================================
-   6. CARD DE DESTAQUE (emergência)
+   5. CARD DE DESTAQUE
    ============================================================ */
 
-function DestaqueEmergencia({ pedido, loading, onVerCandidatos }) {
-  const base = "relative overflow-hidden rounded-2xl bg-[#C8102E] p-5 text-white";
+function DestaqueEmergencia({
+  pedido,
+  loading,
+  onVerCandidatos,
+}) {
+  const base =
+    "relative overflow-hidden rounded-2xl bg-[#C8102E] p-5 text-white";
 
   if (loading) {
     return (
@@ -177,21 +261,38 @@ function DestaqueEmergencia({ pedido, loading, onVerCandidatos }) {
 
   if (!pedido) {
     return (
-      <section className={`${base} flex min-h-[150px] items-center bg-[#F1F1F3] text-[#55555C]`}>
+      <section
+        className={`${base} flex min-h-[150px] items-center bg-[#F1F1F3] text-[#55555C]`}
+      >
         <div>
-          <p className="text-[15px] font-semibold text-[#2B2B30]">Nenhuma emergência hoje</p>
-          <p className="text-[13px]">Pedidos de emergência aparecem aqui assim que forem abertos.</p>
+          <p className="text-[15px] font-semibold text-[#2B2B30]">
+            Nenhuma emergência hoje
+          </p>
+          <p className="text-[13px]">
+            Pedidos de emergência aparecem aqui assim que forem abertos.
+          </p>
         </div>
       </section>
     );
   }
 
-  const faltam = Math.max(0, pedido.bolsasTotal - pedido.bolsasRecebidas);
+  const faltam = Math.max(
+    0,
+    pedido.bolsasTotal - pedido.bolsasRecebidas
+  );
 
   return (
-    <section className={`${base} flex min-h-[150px] flex-col justify-between`}>
-      <span aria-hidden className="pointer-events-none absolute -right-10 -top-16 h-64 w-64 rounded-full bg-black/10" />
-      <span aria-hidden className="pointer-events-none absolute right-16 top-10 h-40 w-40 rounded-full bg-black/10" />
+    <section
+      className={`${base} flex min-h-[150px] flex-col justify-between`}
+    >
+      <span
+        aria-hidden
+        className="pointer-events-none absolute -right-10 -top-16 h-64 w-64 rounded-full bg-black/10"
+      />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute right-16 top-10 h-40 w-40 rounded-full bg-black/10"
+      />
 
       <div className="relative flex items-start justify-between gap-6">
         <div className="min-w-0 flex-1">
@@ -204,21 +305,35 @@ function DestaqueEmergencia({ pedido, loading, onVerCandidatos }) {
             <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-white/15 text-[15px] font-bold">
               {pedido.tipoSanguineo}
             </span>
+
             <div className="min-w-0">
               <p className="truncate text-[16px] font-semibold">
                 #{pedido.id} · {pedido.hospital}
               </p>
-              <p className="text-[12px] text-white/80">{pedido.componente}</p>
+              <p className="text-[12px] text-white/80">
+                {pedido.componente}
+              </p>
             </div>
           </div>
         </div>
 
         <div className="w-[260px] shrink-0">
-          <StepBar atual={pedido.etapaAtual} total={pedido.etapaTotal} onDark />
+          <StepBar
+            atual={pedido.etapaAtual}
+            total={pedido.etapaTotal}
+            onDark
+          />
+
           <p className="mt-1.5 text-[11px] font-semibold">
-            Etapa {pedido.etapaAtual} de {pedido.etapaTotal} · {pedido.etapaNome}
+            Etapa {pedido.etapaAtual} de {pedido.etapaTotal} ·{" "}
+            {pedido.etapaNome}
           </p>
-          <Button kind="onDark" className="mt-3" onClick={() => onVerCandidatos?.(pedido)}>
+
+          <Button
+            kind="onDark"
+            className="mt-3"
+            onClick={() => onVerCandidatos?.(pedido)}
+          >
             Ver candidatos <ArrowRight size={14} />
           </Button>
         </div>
@@ -231,27 +346,49 @@ function DestaqueEmergencia({ pedido, loading, onVerCandidatos }) {
           </span>
           <span>Faltam {faltam}</span>
         </div>
-        <BagBar recebidas={pedido.bolsasRecebidas} total={pedido.bolsasTotal} onDark />
+
+        <BagBar
+          recebidas={pedido.bolsasRecebidas}
+          total={pedido.bolsasTotal}
+          onDark
+        />
       </div>
     </section>
   );
 }
 
 /* ============================================================
-   7. CARDS DE RESUMO
+   6. CARDS DE RESUMO
    ============================================================ */
 
-function ResumoCard({ titulo, valor, loading, acao, destaque }) {
+function ResumoCard({
+  titulo,
+  valor,
+  loading,
+  acao,
+  destaque,
+}) {
   return (
     <div className="flex-1 rounded-2xl bg-white p-4">
-      <p className="text-[12px] font-semibold text-[#2B2B30]">{titulo}</p>
+      <p className="text-[12px] font-semibold text-[#2B2B30]">
+        {titulo}
+      </p>
+
       {loading ? (
         <Skeleton className="mt-2 h-8 w-10" />
       ) : (
-        <p className="mt-1 text-[32px] font-bold leading-none text-[#1D1D22]">{valor ?? "–"}</p>
+        <p className="mt-1 text-[32px] font-bold leading-none text-[#1D1D22]">
+          {valor ?? "–"}
+        </p>
       )}
+
       {acao && !loading && (
-        <a href="#" className={`mt-1.5 inline-block text-[12px] font-semibold ${destaque ? "text-[#C8102E]" : "text-[#2B2B30]"}`}>
+        <a
+          href="#"
+          className={`mt-1.5 inline-block text-[12px] font-semibold ${
+            destaque ? "text-[#C8102E]" : "text-[#2B2B30]"
+          }`}
+        >
           {acao}
         </a>
       )}
@@ -260,10 +397,11 @@ function ResumoCard({ titulo, valor, loading, acao, destaque }) {
 }
 
 /* ============================================================
-   8. LISTA DE PEDIDOS RECENTES
+   7. LISTA DE PEDIDOS
    ============================================================ */
 
-const GRID = "grid grid-cols-[minmax(190px,1.4fr)_minmax(110px,0.9fr)_110px_minmax(200px,1.6fr)_130px] items-center gap-4";
+const GRID =
+  "grid grid-cols-[minmax(190px,1.4fr)_minmax(110px,0.9fr)_110px_minmax(200px,1.6fr)_130px] items-center gap-4";
 
 function LinhaPedido({ pedido, onAcao }) {
   const u = URGENCIA[pedido.urgencia];
@@ -276,10 +414,17 @@ function LinhaPedido({ pedido, onAcao }) {
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#FDECEE] text-[14px] font-bold text-[#C8102E]">
           {pedido.tipoSanguineo}
         </span>
+
         <div className="min-w-0">
-          <p className="text-[13px] font-semibold text-[#1D1D22]">#{pedido.id}</p>
-          <p className="truncate text-[12px] text-[#2B2B30]">{pedido.hospital}</p>
-          <p className="truncate text-[11px] text-[#6B6B73]">{pedido.componente}</p>
+          <p className="text-[13px] font-semibold text-[#1D1D22]">
+            #{pedido.id}
+          </p>
+          <p className="truncate text-[12px] text-[#2B2B30]">
+            {pedido.hospital}
+          </p>
+          <p className="truncate text-[11px] text-[#6B6B73]">
+            {pedido.componente}
+          </p>
         </div>
       </div>
 
@@ -290,26 +435,48 @@ function LinhaPedido({ pedido, onAcao }) {
           </span>{" "}
           <span className="text-[#6B6B73]">bolsas</span>
         </p>
-        <BagBar recebidas={pedido.bolsasRecebidas} total={pedido.bolsasTotal} />
+
+        <BagBar
+          recebidas={pedido.bolsasRecebidas}
+          total={pedido.bolsasTotal}
+        />
       </div>
 
       <div>
-        <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${u.badge}`}>
-          {pedido.urgencia === "emergencia" && <TriangleAlert size={11} />}
+        <span
+          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${u.badge}`}
+        >
+          {pedido.urgencia === "emergencia" && (
+            <TriangleAlert size={11} />
+          )}
           {pedido.urgencia === "urgente" && <Clock size={11} />}
           {u.label}
         </span>
       </div>
 
       <div>
-        <StepBar atual={pedido.etapaAtual} total={pedido.etapaTotal} concluido={concluido} />
-        <p className={`mt-1.5 text-[11px] font-semibold ${concluido ? "text-[#2E8B4A]" : "text-[#2B2B30]"}`}>
-          Etapa {pedido.etapaAtual} de {pedido.etapaTotal} · {pedido.etapaNome}
+        <StepBar
+          atual={pedido.etapaAtual}
+          total={pedido.etapaTotal}
+          concluido={concluido}
+        />
+
+        <p
+          className={`mt-1.5 text-[11px] font-semibold ${
+            concluido ? "text-[#2E8B4A]" : "text-[#2B2B30]"
+          }`}
+        >
+          Etapa {pedido.etapaAtual} de {pedido.etapaTotal} ·{" "}
+          {pedido.etapaNome}
         </p>
       </div>
 
       <div className="flex justify-end">
-        <Button kind={acao.kind} className="w-full" onClick={() => onAcao?.(pedido)}>
+        <Button
+          kind={acao.kind}
+          className="w-full"
+          onClick={() => onAcao?.(pedido)}
+        >
           {acao.label}
         </Button>
       </div>
@@ -327,6 +494,7 @@ function LinhaSkeleton() {
           <Skeleton className="h-3 w-28" />
         </div>
       </div>
+
       <Skeleton className="h-6 w-24" />
       <Skeleton className="h-6 w-20 rounded-full" />
       <Skeleton className="h-6 w-full" />
@@ -350,25 +518,52 @@ function Seletor({ value, onChange, options }) {
           </option>
         ))}
       </select>
-      <ChevronDown size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+
+      <ChevronDown
+        size={14}
+        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+      />
     </div>
   );
 }
 
-function PedidosRecentes({ itens, loading, error, filtro, onFiltro, ordem, onOrdem, onAcao }) {
+function PedidosRecentes({
+  itens,
+  loading,
+  error,
+  filtro,
+  onFiltro,
+  ordem,
+  onOrdem,
+  onAcao,
+}) {
   return (
     <section className="rounded-2xl bg-white p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[16px] font-bold text-[#1D1D22]">Pedidos recentes</h2>
+        <h2 className="text-[16px] font-bold text-[#1D1D22]">
+          Pedidos recentes
+        </h2>
+
         <div className="flex items-center gap-3">
-          <span className="text-[12px] font-semibold text-[#2B2B30]">Ordenar</span>
-          <Seletor value={ordem} onChange={onOrdem} options={ORDENS} />
+          <span className="text-[12px] font-semibold text-[#2B2B30]">
+            Ordenar
+          </span>
+          <Seletor
+            value={ordem}
+            onChange={onOrdem}
+            options={ORDENS}
+          />
         </div>
       </div>
 
-      <div className="mt-3 flex gap-2" role="tablist" aria-label="Filtrar por urgência">
+      <div
+        className="mt-3 flex gap-2"
+        role="tablist"
+        aria-label="Filtrar por urgência"
+      >
         {FILTROS.map((f) => {
           const ativo = f.value === filtro;
+
           return (
             <button
               key={f.value}
@@ -376,7 +571,9 @@ function PedidosRecentes({ itens, loading, error, filtro, onFiltro, ordem, onOrd
               aria-selected={ativo}
               onClick={() => onFiltro(f.value)}
               className={`rounded-full px-4 py-1.5 text-[12px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E] ${
-                ativo ? "bg-[#1D1D22] text-white" : "border border-[#E1E1E6] bg-white text-[#2B2B30] hover:bg-[#F4F4F6]"
+                ativo
+                  ? "bg-[#1D1D22] text-white"
+                  : "border border-[#E1E1E6] bg-white text-[#2B2B30] hover:bg-[#F4F4F6]"
               }`}
             >
               {f.label}
@@ -394,91 +591,134 @@ function PedidosRecentes({ itens, loading, error, filtro, onFiltro, ordem, onOrd
       </div>
 
       <ul className="mt-1 flex flex-col gap-2">
-        {loading && Array.from({ length: 4 }).map((_, i) => <LinhaSkeleton key={i} />)}
+        {loading &&
+          Array.from({ length: 4 }).map((_, i) => (
+            <LinhaSkeleton key={i} />
+          ))}
 
         {!loading && error && (
           <li className="rounded-xl bg-[#FDECEE] px-4 py-6 text-center text-[13px] text-[#B3122B]">
-            Não foi possível carregar os pedidos. Verifique a conexão e tente de novo.
+            Não foi possível carregar os pedidos. Verifique a conexão e
+            tente de novo.
           </li>
         )}
 
         {!loading && !error && itens.length === 0 && (
           <li className="rounded-xl bg-[#F4F4F6] px-4 py-8 text-center">
-            <p className="text-[13px] font-semibold text-[#2B2B30]">Nenhum pedido neste filtro</p>
-            <p className="text-[12px] text-[#6B6B73]">Escolha outra urgência ou crie uma nova solicitação.</p>
+            <p className="text-[13px] font-semibold text-[#2B2B30]">
+              Nenhum pedido neste filtro
+            </p>
+            <p className="text-[12px] text-[#6B6B73]">
+              Escolha outra urgência ou crie uma nova solicitação.
+            </p>
           </li>
         )}
 
-        {!loading && !error && itens.map((p) => <LinhaPedido key={p.id} pedido={p} onAcao={onAcao} />)}
+        {!loading &&
+          !error &&
+          itens.map((p) => (
+            <LinhaPedido
+              key={p.id}
+              pedido={p}
+              onAcao={onAcao}
+            />
+          ))}
       </ul>
     </section>
   );
 }
 
 /* ============================================================
-   9. PÁGINA
+   8. PÁGINA
    ============================================================ */
 
-export default function SolicitacoesPage({ onVerCandidatos, onAbrirPedido }) {
+export default function SolicitacoesPage({
+  onVerCandidatos,
+  onAbrirPedido,
+}) {
   const [filtro, setFiltro] = useState("todos");
   const [ordem, setOrdem] = useState("urgentes");
 
-  const { data, loading, error } = useSolicitacoes({ urgencia: filtro, ordem });
+  const { data, loading, error } = useSolicitacoes({
+    urgencia: filtro,
+    ordem,
+  });
 
-  const itens = data?.itens ?? [];
+  // Mantém a referência da lista estável entre renderizações.
+  const itens = useMemo(() => data?.itens ?? [], [data?.itens]);
   const resumo = data?.resumo;
 
-  // Destaque: primeiro pedido em emergência que ainda não foi concluído
+  // Destaque: primeiro pedido em emergência ainda não concluído.
   const destaque = useMemo(
-    () => itens.find((p) => p.urgencia === "emergencia" && p.etapaAtual < p.etapaTotal) ?? null,
+    () =>
+      itens.find(
+        (p) =>
+          p.urgencia === "emergencia" &&
+          p.etapaAtual < p.etapaTotal
+      ) ?? null,
     [itens]
   );
 
   return (
     <main className="min-h-screen flex-1 bg-[#F0EFF1] px-8 py-8 font-sans text-[#2B2B30]">
-        <header>
-          <h1 className="text-[26px] font-bold text-[#1D1D22]">Solicitações</h1>
-          <p className="text-[13px] text-[#6B6B73]">Acompanhe os pedidos de sangue do seu serviço.</p>
-        </header>
+      <header>
+        <h1 className="text-[26px] font-bold text-[#1D1D22]">
+          Solicitações
+        </h1>
+        <p className="text-[13px] text-[#6B6B73]">
+          Acompanhe os pedidos de sangue do seu serviço.
+        </p>
+      </header>
 
-        <div className="mt-5 grid grid-cols-1 gap-4 xl:grid-cols-[1fr_260px]">
-          <DestaqueEmergencia pedido={destaque} loading={loading} onVerCandidatos={onVerCandidatos} />
+      <div className="mt-5 grid grid-cols-1 gap-4 xl:grid-cols-[1fr_260px]">
+        <DestaqueEmergencia
+          pedido={destaque}
+          loading={loading}
+          onVerCandidatos={onVerCandidatos}
+        />
 
-          <div className="flex gap-4 xl:flex-col">
-            <ResumoCard titulo="Pedidos abertos" valor={resumo?.pedidosAbertos} loading={loading} />
-            <ResumoCard
-              titulo="Aguardando revisão clínica"
-              valor={resumo?.aguardandoRevisao}
-              loading={loading}
-              acao="Ir para revisão"
-              destaque
-            />
-          </div>
-        </div>
-
-        <div className="mt-4">
-          <PedidosRecentes
-            itens={itens}
+        <div className="flex gap-4 xl:flex-col">
+          <ResumoCard
+            titulo="Pedidos abertos"
+            valor={resumo?.pedidosAbertos}
             loading={loading}
-            error={error}
-            filtro={filtro}
-            onFiltro={setFiltro}
-            ordem={ordem}
-            onOrdem={setOrdem}
-            onAcao={onAbrirPedido}
+          />
+
+          <ResumoCard
+            titulo="Aguardando revisão clínica"
+            valor={resumo?.aguardandoRevisao}
+            loading={loading}
+            acao="Ir para revisão"
+            destaque
           />
         </div>
+      </div>
 
-        <footer className="mt-4 rounded-xl bg-[#E7E6E9] px-5 py-3 text-center text-[11px] leading-relaxed text-[#2B2B30]">
-          <p>
-            <strong>Privacidade:</strong> pacientes aparecem apenas por código de pedido. Os dados pessoais ficam restritos à equipe
-            clínica autorizada.
-          </p>
-          <p>
-            A IA ajuda a identificar possíveis compatibilidades. A elegibilidade para doação e a compatibilidade transfusional são
-            confirmadas por profissionais de saúde.
-          </p>
-        </footer>
+      <div className="mt-4">
+        <PedidosRecentes
+          itens={itens}
+          loading={loading}
+          error={error}
+          filtro={filtro}
+          onFiltro={setFiltro}
+          ordem={ordem}
+          onOrdem={setOrdem}
+          onAcao={onAbrirPedido}
+        />
+      </div>
+
+      <footer className="mt-4 rounded-xl bg-[#E7E6E9] px-5 py-3 text-center text-[11px] leading-relaxed text-[#2B2B30]">
+        <p>
+          <strong>Privacidade:</strong> pacientes aparecem apenas por
+          código de pedido. Os dados pessoais ficam restritos à equipe
+          clínica autorizada.
+        </p>
+        <p>
+          A IA ajuda a identificar possíveis compatibilidades. A
+          elegibilidade para doação e a compatibilidade transfusional são
+          confirmadas por profissionais de saúde.
+        </p>
+      </footer>
     </main>
   );
 }

@@ -1,0 +1,24 @@
+# Variáveis de ambiente e segredos
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Ambientes virtuais
+venv/
+.venv/
+env/
+
+# Node
+node_modules/
+dist/
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
