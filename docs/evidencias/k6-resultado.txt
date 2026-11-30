@@ -1,0 +1,25 @@
+Resultado do Teste de Carga — Gota Certa
+
+Ferramenta: Grafana k6
+Data: 30/11/2026
+Ambiente: Local (Windows)
+Endpoint: GET /health
+Usuários virtuais: 20
+Duração: 2 minutos
+
+Resultados
+
+* Requisições realizadas: 2.355
+* Checks executados: 4.710
+* Checks aprovados: 4.710 (100%)
+* Checks falhos: 0
+* Tempo médio de resposta: 14,41 ms
+* Tempo p95: 79,14 ms
+* Taxa de falhas HTTP: 0,00%
+
+Critérios de aprovação
+
+* p95 inferior a 2.500 ms: aprovado (79,14 ms).
+* Taxa de falhas inferior a 1%: aprovado (0,00%).
+
+Conclusão: O teste foi concluído com sucesso no ambiente local. Todos os checks passaram e os dois limites de desempenho configurados foram atendidos.
