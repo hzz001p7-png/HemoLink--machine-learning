@@ -1,15 +1,12 @@
-# Suíte automatizada do backend
+# Testes unitários
 
-A suíte está organizada por nível:
+Os testes unitários executáveis do backend estão nesta pasta:
 
-- `unit/`: testes unitários da lógica de compatibilidade, elegibilidade e ML.
-- `integration/`: testes HTTP das rotas e contratos da API.
-- `e2e/`: fluxo ponta a ponta entre endpoints da API (criação até aprovação).
+- `test_compatibility.py`: compatibilidade ABO/Rh, normalização e elegibilidade.
+- `test_ml_pipeline.py`: geração de dados, artefato/modelo, ranking e contratos já existentes.
 
-Execute a partir da pasta `server/`:
+Execução a partir de `server/`:
 
 ```bash
-python -m pytest -v
+python -m pytest tests/unit -v
 ```
-
-Os testes de integração e E2E usam `TestClient` e um fake do Supabase. Eles não substituem um teste contra Supabase real nem um E2E de navegador.
