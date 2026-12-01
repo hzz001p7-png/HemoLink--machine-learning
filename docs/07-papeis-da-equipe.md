@@ -1,6 +1,6 @@
 # 7. Papéis técnicos da equipe
 
-| Papel exigido | Responsabilidade principal | Integrante designado (preencher/confirmar) |
+| Papel exigido | Responsabilidade principal | Integrante designado |
 |---|---|---|
 | Product Owner (PO) & Requisitos | Elicitação, requisitos, histórias e MoSCoW. | Thomas Henrique |
 | Líder de SQA & Arquiteto | ISO 25010, métricas, arquitetura testável. |Felipe Barbosa |
